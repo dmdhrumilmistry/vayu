@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.svg" alt="vayu logo" width="112" height="112">
+
 # vayu
 
 **A lean, fast, download-only BitTorrent client for the command line.**
@@ -24,6 +26,9 @@ ubuntu-24.04-desktop-amd64.iso  (5.78 GiB, 22140 pieces, 1 file)
  42.7%  2.47 GiB / 5.78 GiB  38.21 MiB/s  47 peers  eta 1m26s
 ```
 
+<sub>The name is Sanskrit for *wind*. The logo is a gust of wind with a single
+arrow pointing down: fast, light, and one direction only.</sub>
+
 ## Contents
 
 - [Install](#install)
@@ -37,6 +42,8 @@ ubuntu-24.04-desktop-amd64.iso  (5.78 GiB, 22140 pieces, 1 file)
 
 ## Install
 
+### Quick install
+
 **Linux and macOS**
 
 ```bash
@@ -49,23 +56,93 @@ curl -fsSL https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.s
 irm https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.ps1 | iex
 ```
 
-Both installers download the release for your machine, check it against the
-published SHA-256 checksums, and refuse to install on a mismatch. Set
-`VAYU_VERSION` to pin a release and `VAYU_INSTALL_DIR` to choose where it goes.
+The installer:
 
-**From source** (any platform with Rust 1.88 or newer)
+1. detects your operating system and CPU architecture;
+2. downloads the matching archive from the latest GitHub release;
+3. checks it against the release's `SHA256SUMS` and stops on a mismatch;
+4. puts the binary in `~/.local/bin` (Linux, macOS) or
+   `%LOCALAPPDATA%\vayu\bin` (Windows), which it also adds to your user `PATH`
+   on Windows.
+
+It needs no administrator rights and touches nothing outside that directory.
+
+| Platform | Architectures | Archive |
+| --- | --- | --- |
+| Linux (static, no libc dependency) | x86_64 | `vayu-x86_64-unknown-linux-musl.tar.gz` |
+| | aarch64 | `vayu-aarch64-unknown-linux-musl.tar.gz` |
+| macOS | Intel | `vayu-x86_64-apple-darwin.tar.gz` |
+| | Apple silicon | `vayu-aarch64-apple-darwin.tar.gz` |
+| Windows | x86_64 | `vayu-x86_64-pc-windows-msvc.zip` |
+
+### Installer options
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VAYU_VERSION` | `latest` | Release tag to install, for example `v0.1.0` |
+| `VAYU_INSTALL_DIR` | `~/.local/bin` or `%LOCALAPPDATA%\vayu\bin` | Where the binary goes |
+| `VAYU_BASE_URL` | GitHub releases | Download from a mirror instead (`install.sh` only) |
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.sh | VAYU_VERSION=v0.1.0 VAYU_INSTALL_DIR="$HOME/bin" sh
+```
+
+```powershell
+$env:VAYU_VERSION = "v0.1.0"; irm https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.ps1 | iex
+```
+
+If `~/.local/bin` is not on your `PATH`, add it:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.profile
+```
+
+### Manual download
+
+Download the archive for your platform and `SHA256SUMS` from the
+[latest release](https://github.com/dmdhrumilmistry/vayu/releases/latest),
+verify, and unpack:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+```bash
+tar -xzf vayu-x86_64-unknown-linux-musl.tar.gz && install -m 755 vayu ~/.local/bin/vayu
+```
+
+On macOS use `shasum -a 256 --check --ignore-missing SHA256SUMS`.
+
+### From source
+
+Any platform with Rust 1.88 or newer:
 
 ```bash
 cargo install --git https://github.com/dmdhrumilmistry/vayu
 ```
 
-Prebuilt binaries are published for:
+On targets without a C compiler, add `--no-default-features` to build without
+HTTPS tracker support.
 
-| System | Architectures |
-| --- | --- |
-| Linux (static, no libc dependency) | x86_64, aarch64 |
-| macOS | Intel, Apple silicon |
-| Windows | x86_64 |
+### Verify, update, uninstall
+
+```bash
+vayu --version
+```
+
+To update, run the installer again; it replaces the binary in place.
+
+To uninstall, delete the binary. vayu keeps no configuration or cache; the only
+other file it ever writes is a small `.vayu-<hash>.resume` file next to an
+unfinished download, removed automatically when the download completes.
+
+```bash
+rm ~/.local/bin/vayu
+```
+
+```powershell
+Remove-Item -Recurse "$env:LOCALAPPDATA\vayu"
+```
 
 ## Usage
 

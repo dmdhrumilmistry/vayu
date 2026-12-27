@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="vayu logo">
+  <title>vayu</title>
+  <rect width="128" height="128" rx="28" fill="#0b6e6e"/>
+  <g fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 46h46a13 13 0 1 0-13-13"/>
+    <path d="M26 66h44"/>
+    <path d="M26 86h34"/>
+    <path d="M92 60v38m-13-13 13 13 13-13" stroke="#7ff0e4"/>
+  </g>
+</svg>

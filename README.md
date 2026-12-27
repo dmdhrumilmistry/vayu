@@ -186,5 +186,10 @@ The end-to-end tests in `tests/e2e.rs` run complete downloads against an
 in-process tracker, DHT node and seeders, including one that sends corrupt data.
 See [AGENTS.md](AGENTS.md) for the contributor guide.
 
-Releases are built by pushing a `v*` tag: the release workflow compiles every
-supported target and publishes the archives with their checksums.
+Releases are built by pushing a `v*` tag, or by publishing a release with a new
+`v*` tag in the GitHub UI. The release workflow compiles every supported target
+and attaches the archives with their checksums.
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```

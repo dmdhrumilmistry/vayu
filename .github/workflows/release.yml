@@ -51,6 +51,13 @@ jobs:
         with:
           merge-multiple: true
       - run: sha256sum vayu-* > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "vayu $GITHUB_REF_NAME" --generate-notes vayu-* SHA256SUMS
+      # A release drafted in the GitHub UI already exists when its tag arrives;
+      # in that case only the binaries are attached.
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber vayu-* SHA256SUMS
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "vayu $GITHUB_REF_NAME" --generate-notes vayu-* SHA256SUMS
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

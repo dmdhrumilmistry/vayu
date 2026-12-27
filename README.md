@@ -1,49 +1,105 @@
+<div align="center">
+
 # vayu
 
-A lean, fast, download-only BitTorrent client for the command line.
+**A lean, fast, download-only BitTorrent client for the command line.**
+
+[![CI](https://github.com/dmdhrumilmistry/vayu/actions/workflows/ci.yml/badge.svg)](https://github.com/dmdhrumilmistry/vayu/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dmdhrumilmistry/vayu?sort=semver)](https://github.com/dmdhrumilmistry/vayu/releases/latest)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-informational)
+![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success)
+
+[Documentation](https://dmdhrumilmistry.github.io/vayu/) · [Releases](https://github.com/dmdhrumilmistry/vayu/releases) · [Report a bug](https://github.com/dmdhrumilmistry/vayu/issues)
+
+</div>
+
+vayu downloads a torrent, verifies every piece, and exits. It never uploads.
+
+```bash
+vayu -o ~/Downloads "magnet:?xt=urn:btih:..."
+```
+
+```text
+ubuntu-24.04-desktop-amd64.iso  (5.78 GiB, 22140 pieces, 1 file)
+ 42.7%  2.47 GiB / 5.78 GiB  38.21 MiB/s  47 peers  eta 1m26s
+```
+
+## Contents
+
+- [Install](#install)
+- [Usage](#usage)
+- [No seeding](#no-seeding)
+- [Why it is light](#why-it-is-light)
+- [Security](#security)
+- [Portability](#portability)
+- [What is and is not supported](#what-is-and-is-not-supported)
+- [Development](#development)
+
+## Install
+
+**Linux and macOS**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.sh | sh
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.ps1 | iex
+```
+
+Both installers download the release for your machine, check it against the
+published SHA-256 checksums, and refuse to install on a mismatch. Set
+`VAYU_VERSION` to pin a release and `VAYU_INSTALL_DIR` to choose where it goes.
+
+**From source** (any platform with Rust 1.88 or newer)
+
+```bash
+cargo install --git https://github.com/dmdhrumilmistry/vayu
+```
+
+Prebuilt binaries are published for:
+
+| System | Architectures |
+| --- | --- |
+| Linux (static, no libc dependency) | x86_64, aarch64 |
+| macOS | Intel, Apple silicon |
+| Windows | x86_64 |
+
+## Usage
 
 ```bash
 vayu ubuntu.torrent
 ```
 
 ```bash
-vayu -o ~/Downloads "magnet:?xt=urn:btih:..."
+vayu --output ~/Downloads --max-peers 80 "magnet:?xt=urn:btih:..."
 ```
 
-vayu downloads a torrent, verifies every piece, and exits. It never uploads.
+| Option | Default | Description |
+| --- | --- | --- |
+| `-o`, `--output <DIR>` | `.` | Directory to download into |
+| `-p`, `--max-peers <N>` | `50` | Maximum simultaneous peer connections |
+| `-m`, `--memory <MIB>` | `64` | Memory budget for pieces in flight |
+| `--peer <IP:PORT>` | | Connect to this peer as well (repeatable) |
+| `--sequential` | | Download pieces in order instead of at random |
+| `--no-dht` | | Do not use the distributed hash table |
+| `--dht-node <HOST:PORT>` | | Use this DHT bootstrap node instead of the defaults (repeatable) |
+| `--allow-local` | | Allow peers and trackers on loopback and private networks |
+| `--announce-port <N>` | `6881` | Port reported to trackers |
+| `-q`, `--quiet` | | Print nothing but errors |
 
-## Install
+Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop. Running the same command again
+resumes: pieces already on disk are re-hashed, and only the ones that verify
+are kept.
 
-Requires Rust 1.88 or newer.
-
-```bash
-cargo install --path .
-```
-
-The release profile is tuned for speed and size (LTO, one codegen unit, stripped);
-the resulting binary is about 4.5 MB.
-
-## Usage
-
-```
-vayu [OPTIONS] <TORRENT_FILE | MAGNET_LINK>
-
--o, --output <DIR>          Directory to download into [default: .]
--p, --max-peers <N>         Maximum simultaneous peer connections [default: 50]
--m, --memory <MIB>          Memory budget for pieces in flight, in MiB [default: 64]
-    --peer <IP:PORT>        Connect to this peer as well (repeatable)
-    --sequential            Download pieces in order instead of at random
-    --no-dht                Do not use the distributed hash table
-    --dht-node <HOST:PORT>  Use this DHT bootstrap node instead of the defaults (repeatable)
-    --allow-local           Allow peers and trackers on loopback/private networks
-    --announce-port <N>     Port reported to trackers [default: 6881]
--q, --quiet                 Print nothing but errors
-```
-
-Press Ctrl-C to stop. Running the same command again resumes: pieces already on
-disk are re-hashed, and only the ones that verify are kept.
-
-Exit codes: `0` complete, `1` error, `2` bad arguments, `130` interrupted.
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Download complete and verified |
+| `1` | Error |
+| `2` | Bad arguments |
+| `130` | Interrupted |
 
 ## No seeding
 
@@ -54,50 +110,45 @@ This is a design constraint, not a setting. vayu:
 - tells peers it has no pieces, and tells trackers `uploaded=0`;
 - sends trackers a `stopped` event and exits the moment the download is verified.
 
-Be aware of what that means. BitTorrent depends on people uploading; a client
-that only takes is a burden on public swarms, and private trackers that enforce
-a share ratio will penalise or ban an account that uses one.
+> [!NOTE]
+> BitTorrent depends on people uploading. A client that only takes is a burden
+> on public swarms, and private trackers that enforce a share ratio will
+> penalise or ban an account that uses one.
 
 ## Why it is light
 
-- **One I/O thread.** A single-threaded async runtime drives every socket. A
-  small worker pool (at most four threads) hashes and writes pieces.
-- **Bounded memory.** Pieces are assembled in memory and several peers feed the
-  same piece, so the number of partial pieces is capped by `--memory` however
-  many peers are connected. Finished buffers are reused.
-- **Cheap piece selection.** Bitmaps are scanned 64 pieces at a time; there is
-  no per-piece availability table to maintain.
-- **Adaptive pipelining.** Each peer's request queue grows with its measured
-  speed, and requests are sent in batches to keep system calls down.
-- **Few dependencies.** `tokio`, `sha1` (hardware-accelerated where available),
-  `getrandom`, and `ureq` with `rustls` for HTTPS trackers.
+| | |
+| --- | --- |
+| **One I/O thread** | A single-threaded async runtime drives every socket. A small worker pool (at most four threads) hashes and writes pieces. |
+| **Bounded memory** | Pieces are assembled in memory and several peers feed the same piece, so the number of partial pieces is capped by `--memory` however many peers are connected. |
+| **Cheap piece selection** | Bitmaps are scanned 64 pieces at a time; there is no per-piece availability table to maintain. |
+| **Adaptive pipelining** | Each peer's request queue grows with its measured speed, and requests are sent in batches to keep system calls down. |
+| **Few dependencies** | `tokio`, `sha1` (hardware-accelerated where available), `getrandom`, and `ureq` with `rustls` for HTTPS trackers. |
 
 Measured on a 4-core Linux machine downloading a 1 GiB torrent from a seeder on
-loopback: 1.8 s wall time (about 580 MiB/s), 1.4 s of CPU time, 26 MiB peak
-memory. With `--memory 8` the peak was 13 MiB. Real-world speed depends on the
-swarm and your connection.
+loopback:
+
+| | Default | `--memory 8` |
+| --- | --- | --- |
+| Wall time | 1.8 s (about 580 MiB/s) | 3.4 s |
+| CPU time | 1.4 s | 1.5 s |
+| Peak memory | 26 MiB | 13 MiB |
+
+Real-world speed depends on the swarm and your connection.
 
 ## Security
 
-- **Verified before written.** A piece reaches the disk only after its SHA-1
-  matches the torrent. Magnet metadata is checked against the info hash.
-- **Confined to the output directory.** Path components from the torrent are
-  sanitised (`..`, separators, control characters, reserved Windows names),
-  duplicate paths are rejected, and symlinks leading out of the output directory
-  are refused.
-- **Hostile input is bounded.** The bencode decoder limits nesting and size;
-  peer messages, metadata, tracker responses and peer lists all have hard caps.
-- **No local-network probing.** Peers and trackers on loopback, private and
-  other non-routable addresses are refused unless `--allow-local` is given.
-- **Corrupt peers are banned.** A piece that fails verification is fetched again
-  from one peer at a time, so the peer responsible is identified and banned
-  rather than guessed at.
-- **TLS is verified.** HTTPS trackers are checked against the bundled Mozilla
-  root certificates. There is no option to turn verification off.
-- **Little to fingerprint.** A fresh random peer ID every run, a random DHT node
-  ID per lookup, and read-only DHT participation.
-- **No `unsafe`.** The crate is built with `#![forbid(unsafe_code)]`.
-- **Private torrents are respected.** DHT and peer exchange are disabled for them.
+| | |
+| --- | --- |
+| **Verified before written** | A piece reaches the disk only after its SHA-1 matches the torrent. Magnet metadata is checked against the info hash. |
+| **Confined to the output directory** | Path components from the torrent are sanitised (`..`, separators, control characters, reserved Windows names), duplicate paths are rejected, and symlinks leading out of the output directory are refused. |
+| **Hostile input is bounded** | The bencode decoder limits nesting and size; peer messages, metadata, tracker responses and peer lists all have hard caps. |
+| **No local-network probing** | Peers and trackers on loopback, private and other non-routable addresses are refused unless `--allow-local` is given. |
+| **Corrupt peers are banned** | A piece that fails verification is fetched again from one peer at a time, so the peer responsible is identified and banned rather than guessed at. |
+| **TLS is verified** | HTTPS trackers are checked against the bundled Mozilla root certificates. There is no option to turn verification off. |
+| **Little to fingerprint** | A fresh random peer ID every run, a random DHT node ID per lookup, and read-only DHT participation. |
+| **No `unsafe`** | The crate is built with `#![forbid(unsafe_code)]`. |
+| **Private torrents are respected** | DHT and peer exchange are disabled for them. |
 
 HTTP tracker requests honour the standard proxy environment variables. Peer
 connections and UDP traffic do not go through a proxy.
@@ -115,21 +166,15 @@ trackers, DHT and peer exchange still work):
 cargo build --release --no-default-features
 ```
 
-## Supported
+## What is and is not supported
 
-- `.torrent` files and magnet links (BEP 9 metadata exchange)
-- HTTP, HTTPS and UDP trackers (BEP 3, 15, 23), including IPv6 peers
-- DHT peer lookup (BEP 5, read-only per BEP 43)
-- Peer exchange (BEP 11), fast extension (BEP 6), extension protocol (BEP 10)
-- Multi-file torrents, padding files (BEP 47), resume after interruption
-
-## Not supported
-
-- Seeding or uploading of any kind
-- BitTorrent v2-only torrents (hybrid torrents work through their v1 half)
-- Protocol encryption (MSE/PE) and uTP; peers that require either are skipped
-- Web seeds, selecting individual files, several torrents in one run
-- IPv6 DHT
+| Supported | Not supported |
+| --- | --- |
+| `.torrent` files and magnet links (BEP 9) | Seeding or uploading of any kind |
+| HTTP, HTTPS and UDP trackers (BEP 3, 15, 23), IPv6 peers | BitTorrent v2-only torrents (hybrids work through their v1 half) |
+| DHT peer lookup (BEP 5, read-only per BEP 43) | Protocol encryption (MSE/PE) and uTP |
+| Peer exchange (BEP 11), fast extension (BEP 6), extension protocol (BEP 10) | Web seeds, selecting individual files |
+| Multi-file torrents, padding files (BEP 47), resume | Several torrents in one run, IPv6 DHT |
 
 ## Development
 
@@ -139,3 +184,7 @@ cargo test
 
 The end-to-end tests in `tests/e2e.rs` run complete downloads against an
 in-process tracker, DHT node and seeders, including one that sends corrupt data.
+See [AGENTS.md](AGENTS.md) for the contributor guide.
+
+Releases are built by pushing a `v*` tag: the release workflow compiles every
+supported target and publishes the archives with their checksums.

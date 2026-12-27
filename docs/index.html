@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vayu — a lean, download-only BitTorrent client</title>
+<meta name="description" content="vayu is a fast, low-memory, download-only BitTorrent client for the command line, written in Rust.">
+<style>
+:root {
+  --bg: #fbfaf7; --surface: #ffffff; --ink: #1b1d22; --muted: #5d636e; --line: #e4e1d9;
+  --accent: #0b6e6e; --accent-ink: #ffffff; --code-bg: #14171c; --code-ink: #e6e9ee; --warn: #8a5a00; --warn-bg: #fdf3dc;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111317; --surface: #181b21; --ink: #e8eaee; --muted: #9aa1ad; --line: #2a2e37;
+    --accent: #4fd1c5; --accent-ink: #0b1614; --code-bg: #0b0d10; --code-ink: #dfe3ea; --warn: #f1c56b; --warn-bg: #2a2314; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 var(--sans); }
+a { color: var(--accent); text-underline-offset: 3px; }
+code, pre, kbd { font-family: var(--mono); font-size: 0.9em; }
+:not(pre) > code { background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 0.1em 0.35em; border-radius: 4px; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.35em; background: var(--surface); }
+.wrap { max-width: 62rem; margin: 0 auto; padding: 0 1.25rem; }
+
+header.bar { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+header.bar .wrap { display: flex; align-items: center; gap: 1.5rem; height: 3.5rem; }
+.brand { font: 700 1.15rem var(--mono); color: var(--ink); text-decoration: none; letter-spacing: -0.02em; }
+nav { display: flex; gap: 1.1rem; margin-left: auto; overflow-x: auto; white-space: nowrap; }
+nav a { color: var(--muted); text-decoration: none; font-size: 0.92rem; }
+nav a:hover { color: var(--ink); }
+
+.hero { padding: 4.5rem 0 3rem; }
+.hero h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.08; letter-spacing: -0.035em; margin: 0 0 1rem; max-width: 17ch; }
+.hero p.lead { font-size: 1.2rem; color: var(--muted); max-width: 46ch; margin: 0 0 2rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 2.5rem; }
+.stats div { background: var(--surface); padding: 1rem 1.1rem; }
+.stats b { display: block; font: 700 1.5rem var(--mono); letter-spacing: -0.03em; }
+.stats span { color: var(--muted); font-size: 0.88rem; }
+
+section { padding: 2.75rem 0; border-top: 1px solid var(--line); }
+h2 { font-size: 1.6rem; letter-spacing: -0.02em; margin: 0 0 0.4rem; }
+h2 + p.sub { color: var(--muted); margin: 0 0 1.5rem; max-width: 60ch; }
+h3 { font-size: 1.02rem; margin: 0 0 0.3rem; }
+
+.tabs { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--code-bg); max-width: 46rem; }
+.tablist { display: flex; background: var(--surface); border-bottom: 1px solid var(--line); }
+.tablist button { all: unset; cursor: pointer; padding: 0.55rem 1rem; font-size: 0.9rem; color: var(--muted); border-bottom: 2px solid transparent; }
+.tablist button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.tablist button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+pre { margin: 0; padding: 1rem 1.1rem; background: var(--code-bg); color: var(--code-ink); overflow-x: auto; line-height: 1.55; }
+.block { border-radius: 10px; margin: 0.75rem 0 1.25rem; max-width: 46rem; }
+.tabs { position: relative; }
+.cmd button.copy { position: absolute; top: 0.4rem; right: 0.5rem; font: 0.8rem var(--sans); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 0.15rem 0.6rem; cursor: pointer; }
+.cmd button.copy:hover { color: var(--ink); border-color: var(--muted); }
+.dim { color: #8b93a1; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.2rem; }
+.card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { white-space: nowrap; }
+.note { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 0.9rem 1.1rem; max-width: 46rem; margin-top: 1.25rem; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.5rem; }
+ul.plain { margin: 0; padding-left: 1.1rem; }
+ul.plain li { margin: 0.3rem 0; }
+footer { border-top: 1px solid var(--line); padding: 2rem 0 3rem; color: var(--muted); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top">vayu</a>
+    <nav aria-label="Sections">
+      <a href="#install">Install</a>
+      <a href="#usage">Usage</a>
+      <a href="#how">How it works</a>
+      <a href="#security">Security</a>
+      <a href="#support">Support</a>
+      <a href="https://github.com/dmdhrumilmistry/vayu">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" id="top">
+  <div class="hero">
+    <h1>Download torrents. Nothing else.</h1>
+    <p class="lead">vayu is a command-line BitTorrent client that fetches a torrent, verifies every piece, and exits. It is small, fast, and never uploads.</p>
+    <div class="tabs" id="install-hero">
+      <div class="tablist" role="tablist" aria-label="Install command">
+        <button role="tab" aria-selected="true" data-tab="unix">Linux / macOS</button>
+        <button role="tab" aria-selected="false" data-tab="win">Windows</button>
+        <button role="tab" aria-selected="false" data-tab="cargo">Cargo</button>
+      </div>
+      <div class="cmd" data-panel="unix"><button class="copy">Copy</button><pre><code>curl -fsSL https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.sh | sh</code></pre></div>
+      <div class="cmd" data-panel="win" hidden><button class="copy">Copy</button><pre><code>irm https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.ps1 | iex</code></pre></div>
+      <div class="cmd" data-panel="cargo" hidden><button class="copy">Copy</button><pre><code>cargo install --git https://github.com/dmdhrumilmistry/vayu</code></pre></div>
+    </div>
+    <div class="stats">
+      <div><b>580 MiB/s</b><span>1 GiB over loopback</span></div>
+      <div><b>26 MiB</b><span>peak memory, default settings</span></div>
+      <div><b>4.5 MB</b><span>release binary</span></div>
+      <div><b>0 bytes</b><span>uploaded, ever</span></div>
+    </div>
+  </div>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p class="sub">The installers download the release for your machine, check it against the published SHA-256 checksums, and refuse to install on a mismatch.</p>
+    <div class="tablewrap">
+      <table>
+        <tr><th>System</th><th>Architectures</th><th>Installs to</th></tr>
+        <tr><td>Linux</td><td>x86_64, aarch64 (static binary)</td><td><code>~/.local/bin</code></td></tr>
+        <tr><td>macOS</td><td>Intel, Apple silicon</td><td><code>~/.local/bin</code></td></tr>
+        <tr><td>Windows</td><td>x86_64</td><td><code>%LOCALAPPDATA%\vayu\bin</code></td></tr>
+        <tr><td>Anything else</td><td>Any target Rust 1.88+ supports</td><td>Build with Cargo</td></tr>
+      </table>
+    </div>
+    <p>Set <code>VAYU_VERSION</code> to pin a release and <code>VAYU_INSTALL_DIR</code> to change the destination:</p>
+    <pre class="block"><code>curl -fsSL https://raw.githubusercontent.com/dmdhrumilmistry/vayu/main/install.sh | VAYU_VERSION=v0.1.0 sh</code></pre>
+    <p>On targets without a C compiler, build without HTTPS tracker support. HTTP and UDP trackers, DHT and peer exchange still work.</p>
+    <pre class="block"><code>cargo build --release --no-default-features</code></pre>
+  </section>
+
+  <section id="usage">
+    <h2>Usage</h2>
+    <p class="sub">Give it a <code>.torrent</code> file or a magnet link. One torrent per run.</p>
+    <pre class="block"><code>vayu ubuntu.torrent
+vayu -o ~/Downloads "magnet:?xt=urn:btih:..."
+
+<span class="dim">ubuntu-24.04-desktop-amd64.iso  (5.78 GiB, 22140 pieces, 1 file)
+ 42.7%  2.47 GiB / 5.78 GiB  38.21 MiB/s  47 peers  eta 1m26s</span></code></pre>
+    <div class="tablewrap">
+      <table>
+        <tr><th>Option</th><th>Default</th><th>Description</th></tr>
+        <tr><td><code>-o, --output &lt;DIR&gt;</code></td><td><code>.</code></td><td>Directory to download into</td></tr>
+        <tr><td><code>-p, --max-peers &lt;N&gt;</code></td><td><code>50</code></td><td>Maximum simultaneous peer connections</td></tr>
+        <tr><td><code>-m, --memory &lt;MIB&gt;</code></td><td><code>64</code></td><td>Memory budget for pieces in flight</td></tr>
+        <tr><td><code>--peer &lt;IP:PORT&gt;</code></td><td></td><td>Connect to this peer as well (repeatable)</td></tr>
+        <tr><td><code>--sequential</code></td><td></td><td>Download pieces in order instead of at random</td></tr>
+        <tr><td><code>--no-dht</code></td><td></td><td>Do not use the distributed hash table</td></tr>
+        <tr><td><code>--dht-node &lt;HOST:PORT&gt;</code></td><td></td><td>Use this DHT bootstrap node instead of the defaults (repeatable)</td></tr>
+        <tr><td><code>--allow-local</code></td><td></td><td>Allow peers and trackers on loopback and private networks</td></tr>
+        <tr><td><code>--announce-port &lt;N&gt;</code></td><td><code>6881</code></td><td>Port reported to trackers</td></tr>
+        <tr><td><code>-q, --quiet</code></td><td></td><td>Print nothing but errors</td></tr>
+      </table>
+    </div>
+    <div class="cols" style="margin-top:1.5rem">
+      <div>
+        <h3>Stopping and resuming</h3>
+        <p>Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop. Run the same command again to resume: pieces already on disk are re-hashed, and only the ones that verify are kept.</p>
+      </div>
+      <div>
+        <h3>Exit codes</h3>
+        <ul class="plain">
+          <li><code>0</code> download complete and verified</li>
+          <li><code>1</code> error</li>
+          <li><code>2</code> bad arguments</li>
+          <li><code>130</code> interrupted</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <p class="sub">The design goal is the least CPU and memory that still saturates a fast connection.</p>
+    <div class="grid">
+      <div class="card"><h3>One I/O thread</h3><p>A single-threaded async runtime drives every socket. A pool of at most four workers hashes and writes pieces.</p></div>
+      <div class="card"><h3>Bounded memory</h3><p>Several peers feed the same piece, so the number of partial pieces is capped by <code>--memory</code> however many peers are connected.</p></div>
+      <div class="card"><h3>Cheap piece selection</h3><p>Bitmaps are scanned 64 pieces at a time. There is no per-piece availability table to maintain.</p></div>
+      <div class="card"><h3>Adaptive pipelining</h3><p>Each peer's request queue grows with its measured speed, and requests go out in batches to keep system calls down.</p></div>
+      <div class="card"><h3>Peer discovery</h3><p>HTTP, HTTPS and UDP trackers, a read-only DHT lookup, and peer exchange all feed one candidate queue.</p></div>
+      <div class="card"><h3>Never seeds</h3><p>No listening port, no unchoking, block requests ignored, <code>uploaded=0</code>, and a <code>stopped</code> announce the moment the download verifies.</p></div>
+    </div>
+    <div class="tablewrap" style="margin-top:1.5rem; max-width:46rem">
+      <table>
+        <tr><th>1 GiB over loopback, 4 cores</th><th>Default</th><th><code>--memory 8</code></th></tr>
+        <tr><td>Wall time</td><td>1.8 s</td><td>3.4 s</td></tr>
+        <tr><td>CPU time</td><td>1.4 s</td><td>1.5 s</td></tr>
+        <tr><td>Peak memory</td><td>26 MiB</td><td>13 MiB</td></tr>
+      </table>
+    </div>
+    <p class="note">BitTorrent depends on people uploading. A client that only takes is a burden on public swarms, and private trackers that enforce a share ratio will penalise or ban an account that uses one.</p>
+  </section>
+
+  <section id="security">
+    <h2>Security</h2>
+    <p class="sub">Everything read from the network or from a torrent is treated as hostile.</p>
+    <div class="grid">
+      <div class="card"><h3>Verified before written</h3><p>A piece reaches the disk only after its SHA-1 matches the torrent. Magnet metadata is checked against the info hash.</p></div>
+      <div class="card"><h3>Confined to the output directory</h3><p>Path components are sanitised, duplicate paths rejected, and symlinks leading out of the output directory refused.</p></div>
+      <div class="card"><h3>Bounded input</h3><p>The bencode decoder limits nesting and size. Peer messages, metadata, tracker responses and peer lists all have hard caps.</p></div>
+      <div class="card"><h3>No local-network probing</h3><p>Peers and trackers on loopback and private addresses are refused unless <code>--allow-local</code> is given.</p></div>
+      <div class="card"><h3>Corrupt peers are banned</h3><p>A piece that fails verification is fetched again from one peer at a time, so the peer responsible is identified, not guessed at.</p></div>
+      <div class="card"><h3>TLS is verified</h3><p>HTTPS trackers are checked against bundled Mozilla root certificates. There is no option to turn verification off.</p></div>
+      <div class="card"><h3>Little to fingerprint</h3><p>A fresh random peer ID every run, a random DHT node ID per lookup, and read-only DHT participation.</p></div>
+      <div class="card"><h3>No unsafe code</h3><p>The crate is built with <code>#![forbid(unsafe_code)]</code>. Private torrents never use DHT or peer exchange.</p></div>
+    </div>
+    <p style="max-width:46rem">HTTP tracker requests honour the standard proxy environment variables. Peer connections and UDP traffic do not go through a proxy.</p>
+  </section>
+
+  <section id="support">
+    <h2>What is supported</h2>
+    <div class="cols">
+      <div>
+        <h3>Supported</h3>
+        <ul class="plain">
+          <li><code>.torrent</code> files and magnet links (BEP 9)</li>
+          <li>HTTP, HTTPS and UDP trackers (BEP 3, 15, 23), IPv6 peers</li>
+          <li>DHT peer lookup (BEP 5, read-only per BEP 43)</li>
+          <li>Peer exchange (BEP 11), fast extension (BEP 6)</li>
+          <li>Multi-file torrents, padding files (BEP 47), resume</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Not supported</h3>
+        <ul class="plain">
+          <li>Seeding or uploading of any kind</li>
+          <li>BitTorrent v2-only torrents (hybrids work through their v1 half)</li>
+          <li>Protocol encryption (MSE/PE) and uTP</li>
+          <li>Web seeds, selecting individual files</li>
+          <li>Several torrents in one run, IPv6 DHT</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">vayu · <a href="https://github.com/dmdhrumilmistry/vayu">Source</a> · <a href="https://github.com/dmdhrumilmistry/vayu/releases">Releases</a> · <a href="https://github.com/dmdhrumilmistry/vayu/issues">Issues</a></div>
+</footer>
+
+<script>
+document.querySelectorAll('.tabs').forEach(function (tabs) {
+  var buttons = tabs.querySelectorAll('[role=tab]');
+  buttons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      buttons.forEach(function (b) { b.setAttribute('aria-selected', b === button); });
+      tabs.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== button.dataset.tab; });
+    });
+  });
+});
+document.querySelectorAll('button.copy').forEach(function (button) {
+  button.addEventListener('click', function () {
+    navigator.clipboard.writeText(button.parentElement.querySelector('code').textContent).then(function () {
+      button.textContent = 'Copied';
+      setTimeout(function () { button.textContent = 'Copy'; }, 1500);
+    });
+  });
+});
+</script>
+</body>
+</html>

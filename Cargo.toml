@@ -1,0 +1,31 @@
+[package]
+name = "vayu"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "A lean, fast, download-only BitTorrent client for the command line"
+repository = "https://github.com/dmdhrumilmistry/vayu"
+readme = "README.md"
+keywords = ["bittorrent", "torrent", "cli", "download"]
+categories = ["command-line-utilities", "network-programming"]
+
+[features]
+default = ["tls"]
+# HTTPS trackers (certificate-verified). Disable for targets without a C toolchain.
+tls = ["ureq/rustls"]
+
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "sync", "io-util", "signal", "macros"] }
+sha1 = "0.10"
+getrandom = "0.3"
+ureq = { version = "3", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "sync", "io-util", "signal", "macros"] }

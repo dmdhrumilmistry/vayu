@@ -134,6 +134,9 @@ function updateRow(row, d) {
     parts.push(el('span', '', `${d.peers} ${d.peers === 1 ? 'peer' : 'peers'}`));
     if (d.eta_secs !== null) parts.push(el('span', '', `${duration(d.eta_secs)} left`));
   }
+  if (d.state === 'complete' && d.folder) {
+    parts.push(el('span', 'folder', `in ${wrappable(d.folder)}`));
+  }
   if (d.error) parts.push(el('span', 'error', d.error));
   row.stats.replaceChildren(...parts);
 }
@@ -193,23 +196,57 @@ $('file').addEventListener('change', async (event) => {
 
 $('reveal').addEventListener('click', () => act('reveal'));
 
-async function start() {
+// Zero-width spaces let a long path wrap at its separators.
+function wrappable(path) {
+  return path.replace(/([\/\\])/g, '$1\u200b');
+}
+
+// Shows where new downloads are saved, with a picker where there is a choice.
+async function showLocations() {
+  let about;
   try {
-    const about = await invoke('about');
-    // Zero-width spaces let a long path wrap at its separators.
-    $('saved-to').textContent = `Saving to ${about.output.replace(/([\/\\])/g, '$1\u200b')}`;
-    $('reveal').hidden = !about.can_reveal;
+    about = await invoke('about');
   } catch (error) {
     notify(String(error));
+    return;
   }
+  $('saved-to').textContent = about.output
+    ? `Saving to ${wrappable(about.output)}`
+    : 'No folder can be written to. Allow storage access to download.';
+  $('reveal').hidden = !about.can_reveal;
+
+  const select = $('location');
+  const options = about.locations.map((place) => {
+    const option = el('option', '', place.label);
+    option.value = place.id;
+    option.selected = place.selected;
+    return option;
+  });
+  select.replaceChildren(...options);
+  $('location-label').hidden = about.locations.length < 2;
+}
+
+$('location').addEventListener('change', async (event) => {
+  await act('set_location', { id: event.target.value });
+  await showLocations();
+});
+
+async function start() {
+  await showLocations();
   await refresh();
   // Poll only while the window is visible.
   setInterval(() => {
     if (!document.hidden) refresh();
   }, 1000);
+  // Storage can change while the app is away: a card goes in or comes out,
+  // or access is allowed in the system's settings.
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refresh();
+    if (document.hidden) return;
+    refresh();
+    showLocations();
   });
+  // Sent by the Android app once a permission prompt has been answered.
+  window.addEventListener('storage-changed', showLocations);
 }
 
 start();

@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Reached from native code by name, so the names must survive shrinking.
+-keep class io.github.dmdhrumilmistry.vayu.DevicePlugin { *; }
+-keep class io.github.dmdhrumilmistry.vayu.StatusArgs { *; }
+-keep class io.github.dmdhrumilmistry.vayu.FinishedArgs { *; }

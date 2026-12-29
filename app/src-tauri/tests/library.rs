@@ -69,12 +69,19 @@ async fn magnet_links_are_listed_paused_restored_and_removed() {
     assert!(library.list().is_empty());
 
     assert_eq!(
-        library.add_magnet(&format!("  {MAGNET}\n")).unwrap(),
+        library
+            .add_magnet(&format!("  {MAGNET}\n"), &root.join("out"))
+            .unwrap(),
         MAGNET_ID
     );
-    assert!(library.add_magnet(MAGNET).unwrap_err().contains("already"));
+    assert!(library
+        .add_magnet(MAGNET, &root.join("out"))
+        .unwrap_err()
+        .contains("already"));
     assert_eq!(
-        library.add_magnet("https://example.com/file").unwrap_err(),
+        library
+            .add_magnet("https://example.com/file", &root.join("out"))
+            .unwrap_err(),
         "Not a magnet link."
     );
     let views = wait_for(&library, "metadata search", |v| v[0].state == "metadata").await;
@@ -120,9 +127,11 @@ async fn torrent_files_complete_and_stay_complete() {
     std::fs::write(root.join("out/sample.bin"), &data).unwrap();
 
     let library = open(&root);
-    assert!(library.add_torrent(b"not a torrent").is_err());
     assert!(library
-        .add_torrent(&vec![b'd'; (16 << 20) + 1])
+        .add_torrent(b"not a torrent", &root.join("out"))
+        .is_err());
+    assert!(library
+        .add_torrent(&vec![b'd'; (16 << 20) + 1], &root.join("out"))
         .unwrap_err()
         .contains("too large"));
     assert!(
@@ -130,10 +139,13 @@ async fn torrent_files_complete_and_stay_complete() {
         "rejected files leave nothing behind"
     );
 
-    let id = library.add_torrent(&file).unwrap();
+    let id = library.add_torrent(&file, &root.join("out")).unwrap();
     let saved = root.join("data/torrents").join(format!("{id}.torrent"));
     assert_eq!(std::fs::read(&saved).unwrap(), file);
-    assert!(library.add_torrent(&file).unwrap_err().contains("already"));
+    assert!(library
+        .add_torrent(&file, &root.join("out"))
+        .unwrap_err()
+        .contains("already"));
 
     let views = wait_for(&library, "completion", |v| v[0].state == "complete").await;
     assert_eq!(
@@ -184,10 +196,40 @@ async fn a_damaged_list_file_is_ignored() {
         (views[0].state, views[0].done_bytes, views[0].total_bytes),
         ("paused", 400, 1000)
     );
+    // A list saved before folders could be picked uses the default folder.
+    assert_eq!(views[0].folder, root.join("out").to_string_lossy());
 
     // Entries whose id could not be a real one are dropped.
     let entry = r#"[{"id":"../../escape","source":"magnet:?xt=urn:btih:00","name":"x"}]"#;
     std::fs::write(root.join("data/downloads.json"), entry).unwrap();
     assert!(open(&root).list().is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn each_download_keeps_the_folder_it_was_added_with() {
+    let root = temp_dir("folders");
+    let data: Vec<u8> = (0..40_000u32).map(|i| (i % 241) as u8).collect();
+    let file = torrent("picked.bin", &data);
+    let picked = root.join("card");
+    std::fs::create_dir_all(&picked).unwrap();
+    std::fs::write(picked.join("picked.bin"), &data).unwrap();
+
+    let library = open(&root);
+    library.add_torrent(&file, &picked).unwrap();
+    library.add_magnet(MAGNET, &root.join("out")).unwrap();
+    let views = wait_for(&library, "completion", |v| v[0].state == "complete").await;
+    assert_eq!(views[0].folder, picked.to_string_lossy());
+    assert_eq!(views[1].folder, root.join("out").to_string_lossy());
+    assert!(
+        !root.join("out/picked.bin").exists(),
+        "nothing is written to the default folder"
+    );
+
+    // The folder is remembered, whatever is picked for later downloads.
+    drop(library);
+    let views = open(&root).list();
+    assert_eq!(views[0].folder, picked.to_string_lossy());
+    assert_eq!(views[1].folder, root.join("out").to_string_lossy());
     std::fs::remove_dir_all(root).unwrap();
 }

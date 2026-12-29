@@ -296,10 +296,24 @@ The result is an unsigned APK under
 `app/src-tauri/gen/android/app/build/outputs/apk/`; sign it with your own key
 before installing it. Android 7 and later are supported.
 
-On Android, files are saved to the app's own folder on shared storage,
-`Android/data/io.github.dmdhrumilmistry.vayu/files/Download`, which Android
-removes if the app is uninstalled. Downloads run while the app is open; Android
-may stop them once it has been in the background for a while.
+On Android, new downloads go to the shared Downloads folder. The picker at the
+bottom of the window changes that:
+
+| Choice | Where files go |
+| --- | --- |
+| Downloads | The shared `Download` folder, visible to every file manager |
+| SD card | `Download` on the memory card, or the app's folder on the card where Android does not allow that. Offered only while a card is in |
+| App folder | `Android/data/io.github.dmdhrumilmistry.vayu/files/Download`, which Android removes if the app is uninstalled |
+
+The choice applies to new downloads; those already in the list stay where they
+are. Android 10 and earlier ask for storage access first. Without it, files go
+to the app folder.
+
+Downloads keep running while the app is in the background, with their progress
+in a notification. Two limits come from Android and the app respectively:
+Android 15 and later allow about six hours of background downloading a day, and
+swiping the app away from the recent apps list stops its downloads, which carry
+on the next time it is opened.
 
 ## Use as a library
 

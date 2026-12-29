@@ -1,6 +1,7 @@
 //! The list of downloads shown in the interface: what was added, where it
 //! stands, and enough on disk to carry on after a restart.
 
+use crate::locations::display_path;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -32,6 +33,10 @@ struct Record {
     paused: bool,
     #[serde(default)]
     done: bool,
+    /// Folder the files are written to. Lists saved before locations could
+    /// be picked have none and use the library's default.
+    #[serde(default)]
+    output: Option<PathBuf>,
 }
 
 struct Entry {
@@ -56,13 +61,15 @@ pub struct View {
     pub rate: u64,
     pub peers: usize,
     pub eta_secs: Option<u64>,
+    /// Folder the files are written to, shortened for display.
+    pub folder: String,
 }
 
 /// Where the library keeps its files and how it runs downloads.
 pub struct Options {
     /// Holds the download list and saved `.torrent` files.
     pub data_dir: PathBuf,
-    /// Where downloaded files are written.
+    /// Where files go for downloads that do not name a folder of their own.
     pub output: PathBuf,
     /// Connection limit across all downloads.
     pub max_peers: usize,
@@ -106,12 +113,8 @@ impl Library {
         Ok(library)
     }
 
-    /// The folder downloaded files are written to.
-    pub fn output(&self) -> &Path {
-        &self.options.output
-    }
-
-    pub fn add_magnet(&self, uri: &str) -> Result<String, String> {
+    /// Adds a download from a magnet link, saving its files under `output`.
+    pub fn add_magnet(&self, uri: &str, output: &Path) -> Result<String, String> {
         let uri = uri.trim();
         let parsed = magnet::parse(uri).map_err(|e| readable(&e.0))?;
         let id = hex(&parsed.info_hash);
@@ -126,11 +129,13 @@ impl Library {
             done_bytes: 0,
             paused: false,
             done: false,
+            output: Some(output.to_path_buf()),
         })
     }
 
-    /// Adds a download from the contents of a `.torrent` file.
-    pub fn add_torrent(&self, bytes: &[u8]) -> Result<String, String> {
+    /// Adds a download from the contents of a `.torrent` file, saving its
+    /// files under `output`.
+    pub fn add_torrent(&self, bytes: &[u8], output: &Path) -> Result<String, String> {
         if bytes.len() > metainfo::MAX_TORRENT_SIZE {
             return Err("torrent file is too large".into());
         }
@@ -149,6 +154,7 @@ impl Library {
             done_bytes: 0,
             paused: false,
             done: false,
+            output: Some(output.to_path_buf()),
         })
     }
 
@@ -226,6 +232,7 @@ impl Library {
                 rate: 0,
                 peers: 0,
                 eta_secs: None,
+                folder: display_path(&self.output_of(record).to_string_lossy()),
             };
             if let Some((engine_id, handle)) = &entry.live {
                 let p = handle.progress();
@@ -304,8 +311,12 @@ impl Library {
     fn start(&self, record: &Record) -> (u64, Handle) {
         let mut config = self.options.template.clone();
         config.source = record.source.clone();
-        config.output = self.options.output.clone();
+        config.output = self.output_of(record).to_path_buf();
         self.manager.add(config)
+    }
+
+    fn output_of<'a>(&'a self, record: &'a Record) -> &'a Path {
+        record.output.as_deref().unwrap_or(&self.options.output)
     }
 
     fn torrent_path(&self, id: &str) -> PathBuf {

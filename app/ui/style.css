@@ -212,6 +212,29 @@ main {
 
 #saved-to { min-width: 0; overflow-wrap: anywhere; }
 
+.location { flex: none; }
+
+.location select {
+  max-width: 44vw;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.stats .folder { overflow-wrap: anywhere; }
+
 @media (prefers-reduced-motion: reduce) {
   .progress > div { transition: none; }
 }

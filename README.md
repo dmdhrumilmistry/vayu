@@ -269,7 +269,13 @@ everything else is the `vayu` crate.
 - The list survives a restart, and unfinished downloads carry on where they stopped.
 - Download-only here too: there is no setting that turns seeding on.
 
-There are no packaged builds of the app yet, so it is built from source.
+**Android phones and tablets** (64-bit ARM, Android 7 or later) can install
+`vayu-android-arm64.apk` from the
+[latest release](https://github.com/dmdhrumilmistry/vayu/releases/latest). Open
+it on the device and allow the browser or file manager to install apps when
+asked. The desktop app has no packaged builds yet.
+
+### Build the app from source
 
 **Desktop** needs Rust, Node.js and, on Linux, the WebKitGTK development
 packages (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev` on Debian and Ubuntu).
@@ -294,7 +300,9 @@ npm run tauri -- android build --apk --target aarch64
 
 The result is an unsigned APK under
 `app/src-tauri/gen/android/app/build/outputs/apk/`; sign it with your own key
-before installing it. Android 7 and later are supported.
+before installing it.
+
+### Where files go on Android
 
 On Android, new downloads go to the shared Downloads folder. The picker at the
 bottom of the window changes that:
@@ -360,9 +368,37 @@ in-process tracker, DHT node and seeders, including one that sends corrupt data.
 See [AGENTS.md](AGENTS.md) for the contributor guide.
 
 Releases are built by pushing a `v*` tag, or by publishing a release with a new
-`v*` tag in the GitHub UI. The release workflow compiles every supported target
-and attaches the archives with their checksums.
+`v*` tag in the GitHub UI. The release workflow compiles every supported target,
+builds and signs the Android APK, and attaches them all with their checksums.
 
 ```bash
 git tag v0.1.0 && git push origin v0.1.0
 ```
+
+The tag must match the version in `Cargo.toml`, `app/src-tauri/Cargo.toml` and
+`app/src-tauri/tauri.conf.json`; the workflow stops if it does not.
+
+### Android signing key
+
+The APK is signed with a key held in two repository secrets. Without them a
+release is still published, but has no APK. To set them up, create the key once:
+
+```bash
+keytool -genkeypair -keystore vayu-release.keystore -storetype PKCS12 -alias vayu -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=vayu"
+```
+
+Then store the file and its password as secrets, with the
+[GitHub CLI](https://cli.github.com) or under Settings → Secrets and variables →
+Actions:
+
+```bash
+base64 < vayu-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64 --repo dmdhrumilmistry/vayu
+```
+
+```bash
+gh secret set ANDROID_KEYSTORE_PASSWORD --repo dmdhrumilmistry/vayu
+```
+
+Back up the keystore and password somewhere safe, and never commit them. Android
+accepts an update only if it is signed with the same key, so losing it means
+everyone has to uninstall the app before installing a newer version.

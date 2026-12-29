@@ -498,6 +498,10 @@ async fn reports_progress_and_can_be_paused_and_resumed() {
         handle.clone(),
     ));
 
+    // Once the torrent's details are known the metadata phase is over.
+    let p = wait_for(&handle, "torrent details", |p| p.torrent.is_some()).await;
+    assert_ne!(p.phase, Phase::FetchingMetadata);
+
     let p = wait_for(&handle, "first bytes", |p| {
         p.phase == Phase::Downloading && p.done_bytes > 0
     })

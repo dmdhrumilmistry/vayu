@@ -325,6 +325,10 @@ async fn download(cfg: Config, handle: &Handle) -> Result<Summary> {
     handle.update(|p| {
         p.torrent = Some(summary.clone());
         p.total_bytes = total;
+        p.peers_found = 0;
+        if p.phase == Phase::FetchingMetadata {
+            p.phase = Phase::Starting;
+        }
     });
 
     // Resume: only pieces that hash correctly are trusted, never the resume file itself.
@@ -398,7 +402,14 @@ async fn download(cfg: Config, handle: &Handle) -> Result<Summary> {
         cands.offer(addr, trusted.contains(&addr));
     }
     let already = lock(&ctx.state).done_bytes(&ctx.info);
-    handle.update(|p| p.done_bytes = already);
+    handle.update(|p| {
+        p.done_bytes = already;
+        p.phase = if handle.is_paused() {
+            Phase::Paused
+        } else {
+            Phase::Downloading
+        };
+    });
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let (mut last_rate_at, mut last_received, mut rate) = (Instant::now(), 0u64, 0f64);

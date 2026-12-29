@@ -38,6 +38,7 @@ arrow pointing down: fast, light, and one direction only.</sub>
 - [Security](#security)
 - [Portability](#portability)
 - [What is and is not supported](#what-is-and-is-not-supported)
+- [Desktop and Android app](#desktop-and-android-app)
 - [Use as a library](#use-as-a-library)
 - [Development](#development)
 
@@ -254,6 +255,51 @@ cargo build --release --no-default-features
 | DHT peer lookup (BEP 5, read-only per BEP 43) | Protocol encryption (MSE/PE) and uTP |
 | Peer exchange (BEP 11), fast extension (BEP 6), extension protocol (BEP 10) | Web seeds, selecting individual files |
 | Multi-file torrents, padding files (BEP 47), resume | Several torrents in one run, IPv6 DHT |
+
+## Desktop and Android app
+
+The same engine also runs behind a small window, for Linux, macOS, Windows and
+Android. It lives in [`app/`](app) and is built with [Tauri](https://tauri.app):
+the interface is plain HTML, CSS and JavaScript with no build step, and
+everything else is the `vayu` crate.
+
+- Paste a magnet link or open a `.torrent` file.
+- See progress, speed, peers and time left for every download.
+- Pause, resume and remove downloads. Removing never deletes downloaded files.
+- The list survives a restart, and unfinished downloads carry on where they stopped.
+- Download-only here too: there is no setting that turns seeding on.
+
+There are no packaged builds of the app yet, so it is built from source.
+
+**Desktop** needs Rust, Node.js and, on Linux, the WebKitGTK development
+packages (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev` on Debian and Ubuntu).
+
+```bash
+cd app
+npm ci
+npm run tauri -- build
+```
+
+Files are saved to your Downloads folder.
+
+**Android** also needs the Android SDK and NDK, with `ANDROID_HOME`, `NDK_HOME`
+and `JAVA_HOME` set.
+
+```bash
+rustup target add aarch64-linux-android
+cd app
+npm ci
+npm run tauri -- android build --apk --target aarch64
+```
+
+The result is an unsigned APK under
+`app/src-tauri/gen/android/app/build/outputs/apk/`; sign it with your own key
+before installing it. Android 7 and later are supported.
+
+On Android, files are saved to the app's own folder on shared storage,
+`Android/data/io.github.dmdhrumilmistry.vayu/files/Download`, which Android
+removes if the app is uninstalled. Downloads run while the app is open; Android
+may stop them once it has been in the background for a while.
 
 ## Use as a library
 

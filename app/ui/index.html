@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>vayu</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <img class="logo" src="logo.svg" alt="" width="32" height="32">
+    <div class="brand">
+      <h1>vayu</h1>
+      <p id="tagline">Download-only. Nothing is ever uploaded.</p>
+    </div>
+  </header>
+
+  <form id="add" class="add" autocomplete="off">
+    <input id="magnet" type="text" inputmode="url" spellcheck="false" autocapitalize="off"
+           placeholder="Paste a magnet link" aria-label="Magnet link">
+    <button id="add-magnet" class="primary" type="submit">Add</button>
+    <button id="open-file" type="button">Open .torrent</button>
+    <input id="file" type="file" accept=".torrent,application/x-bittorrent" hidden>
+  </form>
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <main>
+    <ul id="downloads" class="downloads" aria-live="polite"></ul>
+    <div id="empty" class="empty" hidden>
+      <img src="logo.svg" alt="" width="72" height="72">
+      <h2>No downloads yet</h2>
+      <p>Paste a magnet link above, or open a .torrent file.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <span id="saved-to"></span>
+    <button id="reveal" type="button" class="link" hidden>Open folder</button>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>

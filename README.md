@@ -38,6 +38,7 @@ arrow pointing down: fast, light, and one direction only.</sub>
 - [Security](#security)
 - [Portability](#portability)
 - [What is and is not supported](#what-is-and-is-not-supported)
+- [Use as a library](#use-as-a-library)
 - [Development](#development)
 
 ## Install
@@ -159,6 +160,7 @@ vayu --output ~/Downloads --max-peers 80 "magnet:?xt=urn:btih:..."
 | `-o`, `--output <DIR>` | `.` | Directory to download into |
 | `-p`, `--max-peers <N>` | `50` | Maximum simultaneous peer connections |
 | `-m`, `--memory <MIB>` | `64` | Memory budget for pieces in flight |
+| `-l`, `--list` | | Show the files in a `.torrent` file and exit |
 | `--peer <IP:PORT>` | | Connect to this peer as well (repeatable) |
 | `--sequential` | | Download pieces in order instead of at random |
 | `--no-dht` | | Do not use the distributed hash table |
@@ -252,6 +254,40 @@ cargo build --release --no-default-features
 | DHT peer lookup (BEP 5, read-only per BEP 43) | Protocol encryption (MSE/PE) and uTP |
 | Peer exchange (BEP 11), fast extension (BEP 6), extension protocol (BEP 10) | Web seeds, selecting individual files |
 | Multi-file torrents, padding files (BEP 47), resume | Several torrents in one run, IPv6 DHT |
+
+## Use as a library
+
+The command-line tool is a thin wrapper around the `vayu` crate, so the same
+engine can sit behind a desktop or mobile interface.
+
+```rust
+use vayu::handle::{Handle, Phase};
+use vayu::session::{run_with, Config};
+
+let handle = Handle::new();
+let download = tokio::spawn(run_with(
+    Config { source: "magnet:?xt=urn:btih:...".into(), ..Config::default() },
+    handle.clone(),
+));
+
+let mut updates = handle.subscribe();
+while updates.changed().await.is_ok() {
+    let p = updates.borrow().clone();
+    println!("{:?} {:.1}% at {} B/s from {} peers", p.phase, p.fraction() * 100.0, p.rate, p.peers);
+    if p.phase.is_finished() {
+        break;
+    }
+}
+```
+
+| API | Purpose |
+| --- | --- |
+| `Handle::subscribe`, `Handle::progress` | Phase, bytes done, rate, peers, ETA and the torrent's file list |
+| `Handle::pause`, `Handle::resume` | Drop all peers and reconnect later; verified data is kept |
+| `Handle::cancel` | Stop and save progress for a later run |
+| `Handle::set_limits` | Change the peer limit and memory budget while running |
+| `manager::Manager` | Run several downloads at once under one shared peer limit and memory budget |
+| `session::inspect` | Read a `.torrent` file's contents without downloading |
 
 ## Development
 

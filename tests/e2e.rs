@@ -6,9 +6,12 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
-use vayu::session::{run, Config};
+use vayu::handle::{Handle, Phase, Progress};
+use vayu::manager::Manager;
+use vayu::session::{inspect, run, run_with, Config, INTERRUPTED};
 
 const PIECE: usize = 32 * 1024;
 
@@ -86,6 +89,7 @@ async fn serve(
     mut s: TcpStream,
     fx: Arc<Fixture>,
     corrupt: bool,
+    delay: Duration,
     served: Arc<AtomicUsize>,
 ) -> Option<()> {
     let mut hs = [0u8; 68];
@@ -121,6 +125,7 @@ async fn serve(
                 if corrupt {
                     reply[8] ^= 0xff;
                 }
+                tokio::time::sleep(delay).await;
                 served.fetch_add(1, Ordering::Relaxed);
                 s.write_all(&msg(7, &reply)).await.ok()?;
             }
@@ -152,13 +157,23 @@ async fn seeder(
     fx: Arc<Fixture>,
     corrupt: bool,
 ) -> Option<(SocketAddr, Arc<AtomicUsize>)> {
+    seeder_with(bind, fx, corrupt, Duration::ZERO).await
+}
+
+/// A seeder that waits `delay` before answering each block request.
+async fn seeder_with(
+    bind: &str,
+    fx: Arc<Fixture>,
+    corrupt: bool,
+    delay: Duration,
+) -> Option<(SocketAddr, Arc<AtomicUsize>)> {
     let listener = TcpListener::bind(bind).await.ok()?;
     let addr = listener.local_addr().unwrap();
     let served = Arc::new(AtomicUsize::new(0));
     let counter = served.clone();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
-            tokio::spawn(serve(stream, fx.clone(), corrupt, counter.clone()));
+            tokio::spawn(serve(stream, fx.clone(), corrupt, delay, counter.clone()));
         }
     });
     Some((addr, served))
@@ -228,7 +243,6 @@ fn config(source: String, dir: &Path) -> Config {
         source,
         output: dir.to_path_buf(),
         dht: false,
-        quiet: true,
         memory_mib: 1,
         ..Config::default()
     }
@@ -428,5 +442,218 @@ async fn finds_peers_through_the_dht() {
     };
     run(cfg).await.unwrap();
     assert_downloaded(&dir, &fx);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Waits until the download's progress satisfies `done`, failing after 20 seconds.
+async fn wait_for(handle: &Handle, what: &str, done: impl Fn(&Progress) -> bool) -> Progress {
+    let mut rx = handle.subscribe();
+    let wait = async {
+        loop {
+            let p = rx.borrow_and_update().clone();
+            if done(&p) {
+                return p;
+            }
+            if rx.changed().await.is_err() {
+                panic!("download ended while waiting for: {what}");
+            }
+        }
+    };
+    match tokio::time::timeout(Duration::from_secs(20), wait).await {
+        Ok(p) => p,
+        Err(_) => panic!(
+            "timed out waiting for: {what} (last: {:?})",
+            handle.progress()
+        ),
+    }
+}
+
+fn magnet_with_peer(fx: &Fixture, peer: SocketAddr) -> String {
+    format!(
+        "magnet:?xt=urn:btih:{}&x.pe={peer}",
+        vayu::util::hex(&fx.info_hash)
+    )
+}
+
+fn write_torrent(dir: &Path, fx: &Fixture) -> PathBuf {
+    let path = dir.join("demo.torrent");
+    let mut bytes = b"d4:info".to_vec();
+    bytes.extend(&fx.info);
+    bytes.push(b'e');
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn reports_progress_and_can_be_paused_and_resumed() {
+    let fx = Arc::new(fixture());
+    let (seed, served) = seeder_with("127.0.0.1:0", fx.clone(), false, Duration::from_millis(25))
+        .await
+        .unwrap();
+    let dir = temp_dir("pause");
+    let handle = Handle::new();
+    assert_eq!(handle.progress().phase, Phase::Starting);
+    let task = tokio::spawn(run_with(
+        config(magnet_with_peer(&fx, seed), &dir),
+        handle.clone(),
+    ));
+
+    let p = wait_for(&handle, "first bytes", |p| {
+        p.phase == Phase::Downloading && p.done_bytes > 0
+    })
+    .await;
+    let torrent = p.torrent.expect("torrent details are published once known");
+    assert_eq!((torrent.name.as_str(), torrent.files.len()), ("demo", 4));
+    assert_eq!(
+        (p.total_bytes, torrent.total_bytes),
+        (fx.data.len() as u64, fx.data.len() as u64)
+    );
+    assert!(p.peers == 1 && p.done_bytes < p.total_bytes);
+
+    handle.pause();
+    let p = wait_for(&handle, "pause to take effect", |p| {
+        p.phase == Phase::Paused && p.peers == 0
+    })
+    .await;
+    assert_eq!(p.rate, 0);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let while_paused = served.load(Ordering::Relaxed);
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(
+        served.load(Ordering::Relaxed),
+        while_paused,
+        "nothing is requested while paused"
+    );
+    assert!(!task.is_finished());
+
+    handle.resume();
+    let summary = task.await.unwrap().unwrap();
+    assert_eq!(summary.bytes, fx.data.len() as u64);
+    let p = handle.progress();
+    assert_eq!(
+        (p.phase, p.done_bytes, p.peers),
+        (Phase::Complete, fx.data.len() as u64, 0)
+    );
+    assert_downloaded(&dir, &fx);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn can_be_cancelled_and_picked_up_again() {
+    let fx = Arc::new(fixture());
+    let (seed, _) = seeder_with("127.0.0.1:0", fx.clone(), false, Duration::from_millis(25))
+        .await
+        .unwrap();
+    let dir = temp_dir("cancel");
+    let cfg = config(magnet_with_peer(&fx, seed), &dir);
+
+    let handle = Handle::new();
+    let task = tokio::spawn(run_with(cfg.clone(), handle.clone()));
+    let before = wait_for(&handle, "some progress", |p| {
+        p.done_bytes >= 4 * PIECE as u64
+    })
+    .await;
+    handle.cancel();
+    let err = task.await.unwrap().unwrap_err();
+    assert_eq!(err.0, INTERRUPTED);
+    assert_eq!(handle.progress().phase, Phase::Cancelled);
+
+    // A later run keeps what was already verified instead of starting over.
+    let summary = run(cfg).await.unwrap();
+    assert!(
+        summary.bytes <= fx.data.len() as u64 - before.done_bytes,
+        "{summary:?}"
+    );
+    assert_downloaded(&dir, &fx);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn manager_runs_downloads_side_by_side_under_shared_limits() {
+    let fx = Arc::new(fixture());
+    let (seed, _) = seeder_with("127.0.0.1:0", fx.clone(), false, Duration::from_millis(5))
+        .await
+        .unwrap();
+    let (dir_a, dir_b, dir_c) = (temp_dir("mgr-a"), temp_dir("mgr-b"), temp_dir("mgr-c"));
+    let manager = Manager::new(40, 32);
+
+    let (id_a, a) = manager.add(config(magnet_with_peer(&fx, seed), &dir_a));
+    assert_eq!(
+        (a.max_peers(), a.memory_mib()),
+        (40, 32),
+        "a lone download gets everything"
+    );
+    let (id_b, b) = manager.add(config(magnet_with_peer(&fx, seed), &dir_b));
+    assert_ne!(id_a, id_b);
+    for handle in [&a, &b] {
+        assert_eq!(
+            (handle.max_peers(), handle.memory_mib()),
+            (20, 16),
+            "two downloads split the totals"
+        );
+    }
+    assert_eq!(manager.list().len(), 2);
+
+    for handle in [&a, &b] {
+        wait_for(handle, "completion", |p| p.phase.is_finished()).await;
+        assert_eq!(handle.progress().phase, Phase::Complete);
+    }
+    assert_downloaded(&dir_a, &fx);
+    assert_downloaded(&dir_b, &fx);
+
+    // Finished downloads no longer take a share; removing one cancels it.
+    let (id_c, c) = manager.add(config(magnet_with_peer(&fx, seed), &dir_c));
+    assert_eq!(c.max_peers(), 40);
+    manager.remove(id_c);
+    wait_for(&c, "cancellation", |p| p.phase.is_finished()).await;
+    assert_eq!(c.progress().phase, Phase::Cancelled);
+    assert!(manager.get(id_c).is_none() && manager.get(id_a).is_some());
+
+    for dir in [dir_a, dir_b, dir_c] {
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[test]
+fn inspects_a_torrent_file_without_downloading() {
+    let fx = fixture();
+    let dir = temp_dir("inspect");
+    let torrent = write_torrent(&dir, &fx);
+
+    let t = inspect(&torrent.to_string_lossy()).unwrap();
+    assert_eq!(
+        (t.name.as_str(), t.total_bytes, t.pieces),
+        ("demo", fx.data.len() as u64, fx.data.len().div_ceil(PIECE))
+    );
+    assert_eq!(t.info_hash, vayu::util::hex(&fx.info_hash));
+    let listed: Vec<(PathBuf, u64)> = t.files.iter().map(|f| (f.path.clone(), f.length)).collect();
+    let expected: Vec<(PathBuf, u64)> = fx
+        .files
+        .iter()
+        .map(|(path, len)| (Path::new("demo").join(path), *len as u64))
+        .collect();
+    assert_eq!(listed, expected);
+
+    // The same listing from the command line.
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_vayu"))
+        .arg("--list")
+        .arg(&torrent)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && text.contains("b.bin") && text.contains("c.txt"),
+        "{text}"
+    );
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_vayu"))
+        .args(["--list", "magnet:?xt=urn:btih:00"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+
+    assert!(
+        std::fs::read_dir(&dir).unwrap().count() == 1,
+        "listing must not create any files"
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }

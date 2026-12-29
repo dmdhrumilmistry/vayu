@@ -360,6 +360,9 @@ impl Peer {
     }
 
     fn on_tick(&mut self, ctx: &Arc<Ctx>) -> Result<()> {
+        if ctx.handle.is_paused() {
+            bail!("download paused");
+        }
         if lock(&ctx.state).banned.contains(&self.addr.ip()) {
             bail!("peer banned for sending corrupt data");
         }

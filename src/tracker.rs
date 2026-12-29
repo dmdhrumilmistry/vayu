@@ -26,21 +26,26 @@ pub struct Swarm {
     pub downloaded: AtomicU64,
     pub left: AtomicU64,
     pub n_peers: AtomicUsize,
-    pub max_peers: usize,
+    /// Connection limit; adjustable while the download runs.
+    pub max_peers: AtomicUsize,
     pub allow_local: bool,
     /// DHT nodes used to enter the network.
     pub dht_nodes: Vec<String>,
-    /// Limits blocking network helpers (DNS, HTTP) so they can never starve
-    /// the threads that hash and write pieces.
-    pub net: Semaphore,
     /// Trackers that accepted an announce; they get a "stopped" on exit.
     pub announced: Mutex<Vec<String>>,
 }
 
 impl Swarm {
     pub fn starving(&self) -> bool {
-        self.n_peers.load(Ordering::Relaxed) < self.max_peers / 2
+        self.n_peers.load(Ordering::Relaxed) < self.max_peers.load(Ordering::Relaxed) / 2
     }
+}
+
+/// Limits blocking network helpers (DNS, HTTP) across every download in the
+/// process, so they can never starve the threads that hash and write pieces.
+pub fn net() -> &'static Semaphore {
+    static NET: OnceLock<Semaphore> = OnceLock::new();
+    NET.get_or_init(|| Semaphore::new(2))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -88,8 +93,8 @@ fn host_port(url: &str) -> Result<String> {
     })
 }
 
-async fn resolve(sw: &Swarm, host_port: &str) -> Result<Vec<SocketAddr>> {
-    let _permit = sw.net.acquire().await;
+async fn resolve(host_port: &str) -> Result<Vec<SocketAddr>> {
+    let _permit = net().acquire().await;
     let addrs: Vec<SocketAddr> = timeout(Duration::from_secs(10), lookup_host(host_port))
         .await??
         .collect();
@@ -146,7 +151,7 @@ fn parse_http_response(body: &[u8]) -> Result<Announce> {
 async fn http_announce(url: &str, sw: &Swarm, event: Event) -> Result<Announce> {
     // Refuse trackers that point at the local network. If the name cannot be
     // resolved here (for example behind a proxy) the HTTP client decides.
-    if let Ok(addrs) = resolve(sw, &host_port(url)?).await {
+    if let Ok(addrs) = resolve(&host_port(url)?).await {
         check_tracker_addrs(sw, &addrs)?;
     }
     let event = match event {
@@ -163,7 +168,7 @@ async fn http_announce(url: &str, sw: &Swarm, event: Event) -> Result<Announce> 
         sw.downloaded.load(Ordering::Relaxed),
         sw.left.load(Ordering::Relaxed),
     );
-    let _permit = sw.net.acquire().await;
+    let _permit = net().acquire().await;
     let body = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
         let mut response = http_agent()
             .get(&full)
@@ -209,7 +214,7 @@ async fn udp_exchange(
 }
 
 async fn udp_announce(url: &str, sw: &Swarm, event: Event) -> Result<Announce> {
-    let addrs = resolve(sw, &host_port(url)?).await?;
+    let addrs = resolve(&host_port(url)?).await?;
     check_tracker_addrs(sw, &addrs)?;
     let Some(addr) = addrs
         .iter()

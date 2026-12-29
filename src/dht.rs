@@ -61,7 +61,7 @@ async fn lookup(sock: &UdpSocket, sw: &Swarm, tx: &mpsc::Sender<SocketAddr>) {
     let mut seen: HashSet<SocketAddr> = HashSet::new();
     for host in &sw.dht_nodes {
         let resolved = {
-            let _permit = sw.net.acquire().await;
+            let _permit = crate::tracker::net().acquire().await;
             timeout(Duration::from_secs(5), lookup_host(host)).await
         };
         if let Ok(Ok(addrs)) = resolved {

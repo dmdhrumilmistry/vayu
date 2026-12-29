@@ -27,6 +27,8 @@ These rules are mandatory and apply to every contributor and every automated too
 - Everything read from the network or from a torrent is hostile input. Bound
   every length and count before allocating, and keep every file path inside the
   output directory.
+- The library never prints or handles signals; it reports through `Handle`.
+  Terminal output and Ctrl-C belong to `src/main.rs`.
 - Keep the dependency list short. A new crate needs a clear justification.
 - Data is written to disk only after its piece hash has been verified.
 
@@ -34,8 +36,10 @@ These rules are mandatory and apply to every contributor and every automated too
 
 | Path | Purpose |
 | --- | --- |
-| `src/main.rs` | Argument parsing and process exit codes |
+| `src/main.rs` | Argument parsing, progress display and process exit codes |
 | `src/session.rs` | Runs one download from start to finish |
+| `src/handle.rs` | Progress snapshots and pause, cancel and limit controls for a running download |
+| `src/manager.rs` | Several downloads in one process under shared limits |
 | `src/peer.rs` | Peer wire protocol, metadata exchange, peer exchange |
 | `src/picker.rs` | Piece and block selection, in-memory piece assembly |
 | `src/storage.rs` | Mapping pieces onto files, resume verification |

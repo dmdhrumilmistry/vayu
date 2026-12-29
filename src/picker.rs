@@ -117,6 +117,11 @@ impl State {
         bytes
     }
 
+    /// Changes how many pieces may be assembled in memory at once.
+    pub fn set_max_active(&mut self, max_active: usize) {
+        self.max_active = max_active.max(1);
+    }
+
     pub fn is_complete(&self) -> bool {
         self.done == self.have.len()
     }

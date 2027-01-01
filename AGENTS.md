@@ -53,6 +53,7 @@ These rules are mandatory and apply to every contributor and every automated too
 | `app/src-tauri/` | Desktop and Android app: window commands, the persisted download list, save locations and the Android background notice |
 | `app/ui/` | The app's interface: plain HTML, CSS and JavaScript, no build step |
 | `app/src-tauri/gen/android/` | Android project. Generated, except the Kotlin files outside `generated/`, `AndroidManifest.xml`, `proguard-rules.pro`, the notification icon and the theme under `res/values*`, which are maintained by hand |
+| `scripts/` | Release helpers: the signing key in the release workflow, and releasing from a clone |
 | `tests/e2e.rs` | End-to-end tests against an in-process tracker, DHT node and seeders |
 
 ## Before submitting

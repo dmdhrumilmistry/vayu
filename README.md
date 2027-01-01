@@ -367,38 +367,53 @@ The end-to-end tests in `tests/e2e.rs` run complete downloads against an
 in-process tracker, DHT node and seeders, including one that sends corrupt data.
 See [AGENTS.md](AGENTS.md) for the contributor guide.
 
-Releases are built by pushing a `v*` tag, or by publishing a release with a new
-`v*` tag in the GitHub UI. The release workflow compiles every supported target,
-builds and signs the Android APK, and attaches them all with their checksums.
+### Releases
 
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
+The release workflow compiles every supported target, builds and signs the
+Android APK, and attaches them with their checksums and the signing
+certificate's fingerprint. Start it in either way:
 
-The tag must match the version in `Cargo.toml`, `app/src-tauri/Cargo.toml` and
+- **On GitHub:** Actions → Release → Run workflow, and enter the version. A new
+  version is tagged from `main`. For an existing tag it adds the files the
+  release is missing and leaves the others untouched.
+- **From a clone**, with a JDK and the GitHub CLI: `scripts/release.sh` tags
+  `main` with the version in `Cargo.toml`. Pushing a `v*` tag yourself does the
+  same.
+
+The version must match `Cargo.toml`, `app/src-tauri/Cargo.toml` and
 `app/src-tauri/tauri.conf.json`; the workflow stops if it does not.
 
 ### Android signing key
 
-The APK is signed with a key held in two repository secrets. Without them a
-release is still published, but has no APK. To set them up, create the key once:
+Android accepts an update only if it is signed with the same key as the
+installed app. The key is kept in two repository secrets,
+`ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`.
+
+**Made by the workflow.** If the secrets are missing and no release has an APK
+yet, the run makes the key. It encrypts a copy with
+[age](https://age-encryption.org) to the SSH keys on the repository owner's
+GitHub account and keeps it as the run's `android-signing-key` artifact for 90
+days. Anyone signed in to GitHub can download that file, but only the owner's SSH
+key opens it. To use other keys, set the `ANDROID_KEY_RECIPIENTS` variable to
+comma-separated age or SSH public keys.
+
+Save the key before the next release, which stops without it. The run's summary
+page shows these commands with the run number filled in:
 
 ```bash
-keytool -genkeypair -keystore vayu-release.keystore -storetype PKCS12 -alias vayu -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=vayu"
-```
-
-Then store the file and its password as secrets, with the
-[GitHub CLI](https://cli.github.com) or under Settings → Secrets and variables →
-Actions:
-
-```bash
-base64 < vayu-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64 --repo dmdhrumilmistry/vayu
+gh run download RUN_ID --repo dmdhrumilmistry/vayu -n android-signing-key
 ```
 
 ```bash
-gh secret set ANDROID_KEYSTORE_PASSWORD --repo dmdhrumilmistry/vayu
+mkdir -p -m 700 ~/.vayu-release && age -d -i ~/.ssh/id_ed25519 android-signing-key.tar.age | tar -x -C ~/.vayu-release
 ```
 
-Back up the keystore and password somewhere safe, and never commit them. Android
-accepts an update only if it is signed with the same key, so losing it means
+```bash
+scripts/release.sh --setup-only
+```
+
+**Made on your computer.** `scripts/release.sh --setup-only` makes the key in
+`~/.vayu-release` if there is none, and stores it as the two secrets.
+
+Either way, back up `~/.vayu-release` and never commit it. If the key is lost,
 everyone has to uninstall the app before installing a newer version.
